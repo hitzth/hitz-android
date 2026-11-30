@@ -1,7 +1,12 @@
 name: Build APK
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,10 +20,31 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: unzip -q hitz-android.zip
-      - run: gradle -p hitz-android assembleDebug --no-daemon -PapiUrl="$API_URL"
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "Secret KEYSTORE_B64 is missing"; exit 1; fi
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/hitz.p12"
+      - name: Build
         env:
           API_URL: ${{ vars.API_URL }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: hitz-apk
-          path: hitz-android/app/build/outputs/apk/debug/app-debug.apk
+          KEYSTORE_FILE: ${{ runner.temp }}/hitz.p12
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: >
+          gradle -p hitz-android assembleRelease --no-daemon
+          -PapiUrl="$API_URL"
+          -PbuildNumber="$GITHUB_RUN_NUMBER"
+          -PupdateUrl="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/version.json"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp hitz-android/app/build/outputs/apk/release/app-release.apk out/hitz.apk
+          SHA=$(sha256sum out/hitz.apk | cut -d' ' -f1)
+          TAG="v$GITHUB_RUN_NUMBER"
+          printf '{"versionCode":%d,"versionName":"4.3.%d","apk":"https://github.com/%s/releases/download/%s/hitz.apk","sha256":"%s"}\n' \
+            "$((100 + GITHUB_RUN_NUMBER))" "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" "$TAG" "$SHA" > out/version.json
+          gh release create "$TAG" out/hitz.apk out/version.json --title "HITZ 4.3.$GITHUB_RUN_NUMBER" --notes "HITZ THAILAND app" --latest \
+            || gh release upload "$TAG" out/hitz.apk out/version.json --clobber
