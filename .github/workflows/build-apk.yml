@@ -44,7 +44,7 @@ jobs:
           cp hitz-android/app/build/outputs/apk/release/app-release.apk out/hitz.apk
           SHA=$(sha256sum out/hitz.apk | cut -d' ' -f1)
           TAG="v$GITHUB_RUN_NUMBER"
-          printf '{"versionCode":%d,"versionName":"4.4.%d","apk":"https://github.com/%s/releases/download/%s/hitz.apk","sha256":"%s"}\n' \
+          printf '{"versionCode":%d,"versionName":"4.5.%d","apk":"https://github.com/%s/releases/download/%s/hitz.apk","sha256":"%s"}\n' \
             "$((100 + GITHUB_RUN_NUMBER))" "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" "$TAG" "$SHA" > out/version.json
-          gh release create "$TAG" out/hitz.apk out/version.json --title "HITZ 4.4.$GITHUB_RUN_NUMBER" --notes "HITZ THAILAND app" --latest \
+          gh release create "$TAG" out/hitz.apk out/version.json --title "HITZ 4.5.$GITHUB_RUN_NUMBER" --notes "HITZ THAILAND app" --latest \
             || gh release upload "$TAG" out/hitz.apk out/version.json --clobber
